@@ -45,9 +45,12 @@ complete, quotable, and finished before the boss can interrupt.
 
 This program is deliberately deterministic and dependency-free: standard
 library only, no network, no clock, and no randomness. It validates the
-line (one line, one sentence ending in a single full stop, at most twenty
-words, valid UTF-8) before writing it, plus one trailing newline, to
-entry.txt inside MAKEFUN_OUTPUT_DIR (default /output).
+line before writing it: no leading or trailing whitespace, no double
+spaces or tabs, a capital first letter, alphabetic words only, exactly
+one full stop at the very end with no space before it, no other sentence
+terminator such as "!" or "?", at most twenty words, and valid UTF-8.
+It then writes the line, plus one trailing newline, to entry.txt inside
+MAKEFUN_OUTPUT_DIR (default /output) and prints the word count.
 """
 
 import os
@@ -67,12 +70,22 @@ def validate(line: str) -> int:
         raise ValueError("line must be non-empty with no surrounding whitespace")
     if "\n" in line or "\r" in line:
         raise ValueError("line must be a single line")
+    if "  " in line:
+        raise ValueError("line must not contain double spaces")
+    if any(char.isspace() and char != " " for char in line):
+        raise ValueError("line must use single spaces only, no tabs")
+    if not line[0].isupper():
+        raise ValueError("line must start with a capital letter")
     if not line.endswith("."):
         raise ValueError("line must end with a full stop")
+    if line.endswith(" ."):
+        raise ValueError("line must not have a space before the full stop")
     if line.count(".") != 1:
         raise ValueError("line must be one sentence with a single full stop")
-    if any(mark in line for mark in ("!", "?", ";")):
-        raise ValueError("line must be one plain sentence")
+    if any(mark in line for mark in ("!", "?", ";", "…")):
+        raise ValueError("line must be one plain sentence with no other terminator")
+    if not all(word.rstrip(".").isalpha() for word in line.split(" ")):
+        raise ValueError("line must contain alphabetic words only")
     # Raises UnicodeEncodeError if the line is not encodable as UTF-8.
     line.encode("utf-8")
     words = line.split()
@@ -96,7 +109,10 @@ def main() -> int:
         handle.write(data)
     os.chmod(output_path, 0o644)
 
-    print("Wrote %s (%d/%d words, %d bytes)" % (output_path, word_count, MAX_WORDS, len(data)))
+    print(
+        "Wrote %s (word count: %d of %d max, %d bytes)"
+        % (output_path, word_count, MAX_WORDS, len(data))
+    )
     print(LINE)
     return 0
 
